@@ -1,0 +1,71 @@
+============================================================
+  SENTIMENT ANALYSIS USING SPARK NLP (BDA LAB 8 - EXP 6)
+============================================================
+
+FOLDER: ~/Desktop/108_sushank/spark-26/spark_nlp_sentiment_demo/
+FILES:  sentiment_analysis.py  reviews.csv
+
+-- EXECUTION --
+cd ~/Desktop/108_sushank/spark-26/spark_nlp_sentiment_demo
+/usr/local/spark-3.5.1-hadoop3/bin/spark-submit \
+--master local[*] \
+--conf spark.pyspark.python=/usr/bin/python3 \
+sentiment_analysis.py
+
+-- Spark Web UI --
+http://localhost:4040 -> Jobs -> DAG Visualization
+
+------------------------------------------------------------
+-- sentiment_analysis.py --
+
+from pyspark.sql import SparkSession
+from pyspark.ml.feature import Tokenizer, StopWordsRemover, HashingTF, IDF, StringIndexer
+from pyspark.ml.classification import LogisticRegression
+from pyspark.ml import Pipeline
+
+spark = SparkSession.builder.appName("SparkSentimentAnalysisDemo").getOrCreate()
+
+data = spark.read.csv("reviews.csv", header=True, inferSchema=True)
+data = data.repartition(16)
+
+label_indexer = StringIndexer(inputCol="sentiment", outputCol="label")
+tokenizer = Tokenizer(inputCol="text", outputCol="words")
+remover = StopWordsRemover(inputCol="words", outputCol="filtered")
+hashingTF = HashingTF(inputCol="filtered", outputCol="rawFeatures", numFeatures=1000)
+idf = IDF(inputCol="rawFeatures", outputCol="features")
+lr = LogisticRegression(maxIter=20)
+
+pipeline = Pipeline(stages=[label_indexer, tokenizer, remover, hashingTF, idf, lr])
+
+model = pipeline.fit(data)
+predictions = model.transform(data)
+
+predictions.select("text","prediction","probability").show(20, truncate=False)
+input("Press Enter to stop Spark...")
+spark.stop()
+
+------------------------------------------------------------
+OUTPUT:
++---------------------+----------+-----------------------------------------+
+|text                 |prediction|probability                              |
++---------------------+----------+-----------------------------------------+
+|Worst purchase ever  |1.0       |[3.256E-7, 0.9999996743494537]           |
+|Great product!       |0.0       |[0.9998, 0.0002]                         |
+|Totally disappointed |1.0       |[3.256E-7, 0.9999996743494537]           |
++---------------------+----------+-----------------------------------------+
+
+KEY POINTS:
+- StringIndexer   -> converts "positive"/"negative" text label to 0.0/1.0
+- Tokenizer       -> splits review text into words
+- StopWordsRemover -> removes common words
+- HashingTF       -> converts words to feature vector (1000 features)
+- IDF             -> weights rare/important words higher
+- LogisticRegression(maxIter=20) -> binary classifier (positive=0 / negative=1)
+- repartition(16) -> splits data into 16 partitions for parallelism
+- prediction=0.0  -> positive sentiment
+- prediction=1.0  -> negative sentiment
+- probability     -> [prob_positive, prob_negative]
+
+PIPELINE ORDER:
+StringIndexer -> Tokenizer -> StopWordsRemover -> HashingTF -> IDF -> LogisticRegression
+============================================================

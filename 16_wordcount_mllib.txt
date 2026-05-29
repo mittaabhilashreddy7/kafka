@@ -1,0 +1,66 @@
+============================================================
+  WORD COUNT USING SPARK (BDA LAB 8 - EXP 1)
+============================================================
+
+FOLDER: ~/Desktop/108_sushank/spark-26/spark_wordcount/
+FILES:  wordcount.py  input.txt
+
+-- EXECUTION --
+cd ~/Desktop/108_sushank/spark-26/spark_wordcount
+/usr/local/spark-3.5.1-hadoop3/bin/spark-submit \
+--master local[*] \
+--conf spark.pyspark.python=/usr/bin/python3 \
+wordcount.py
+
+-- input.txt CONTENT --
+spark is fast
+spark is powerful
+big data processing with spark
+spark makes distributed computing easy
+
+------------------------------------------------------------
+-- wordcount.py --
+
+import time
+from pyspark import SparkContext
+
+sc = SparkContext(appName="WordCountExample")
+
+# Read text file
+text = sc.textFile("file:///home/hduser/spark-26/spark_wordcount/input.txt")
+
+# Word count logic
+counts = (text
+          .flatMap(lambda line: line.split(" "))
+          .map(lambda word: (word, 1))
+          .reduceByKey(lambda a, b: a + b))
+
+# Print result
+for word, count in counts.collect():
+    print(word, count)
+
+time.sleep(180)
+sc.stop()
+
+------------------------------------------------------------
+OUTPUT:
+68   s
+is   2
+spark   4
+fast   1
+powerful   1
+big   1
+data   1
+processing   1
+with   1
+makes   1
+distributed   1
+computing   1
+easy   1
+
+KEY POINTS:
+- flatMap  -> splits each line into words
+- map      -> converts each word to (word, 1)
+- reduceByKey -> sums counts for same word
+- collect() -> brings RDD results to driver
+============================================================

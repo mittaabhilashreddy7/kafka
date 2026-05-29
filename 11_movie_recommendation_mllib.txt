@@ -1,0 +1,86 @@
+============================================================
+  MOVIE RECOMMENDATION USING SPARK ALS (BDA LAB 8 - EXP 4)
+============================================================
+
+FOLDER: ~/Desktop/108_sushank/spark-26/movie_recommendation/
+FILES:  movie_recommendation.py  ratings.csv  movies.csv  links.csv  tags.csv
+
+-- EXECUTION --
+cd ~/Desktop/108_sushank/spark-26/movie_recommendation
+/usr/local/spark-3.5.1-hadoop3/bin/spark-submit \
+--master local[*] \
+--conf spark.pyspark.python=/usr/bin/python3 \
+movie_recommendation.py
+
+------------------------------------------------------------
+-- movie_recommendation.py --
+
+from pyspark.sql import SparkSession
+from pyspark.ml.recommendation import ALS
+from pyspark.ml.evaluation import RegressionEvaluator
+
+spark = SparkSession.builder \
+    .appName("MovieRecommendation") \
+    .getOrCreate()
+
+# Load ratings data
+ratings = spark.read.csv("ratings.csv", header=True, inferSchema=True)
+ratings = ratings.select("userId","movieId","rating")
+
+# Split data
+(training, test) = ratings.randomSplit([0.8,0.2])
+
+# ALS model
+als = ALS(
+    userCol="userId",
+    itemCol="movieId",
+    ratingCol="rating",
+    coldStartStrategy="drop",
+    nonnegative=True
+)
+
+model = als.fit(training)
+
+# Predictions
+predictions = model.transform(test)
+
+# Evaluate model
+evaluator = RegressionEvaluator(
+    metricName="rmse",
+    labelCol="rating",
+    predictionCol="prediction"
+)
+
+rmse = evaluator.evaluate(predictions)
+print("Root Mean Square Error =", rmse)
+
+# Recommend movies for users
+userRecs = model.recommendForAllUsers(5)
+userRecs.show(5, False)
+
+import time
+time.sleep(120)
+spark.stop()
+
+------------------------------------------------------------
+OUTPUT:
+Root Mean Square Error = 0.87...
+
++------+-----------------------------------------------------------------------+
+|userId|recommendations                                                        |
++------+-----------------------------------------------------------------------+
+|1     |[{69524, 5.70}, {174053, 5.67}, {6818, 5.52}, {5137, 5.51}, {7842, 5.5}]|
+|2     |[{6818, 5.38}, {8477, 5.25}, {58301, 5.13}, {3266, 5.06}, {6201, 4.9}]  |
+|3     |[{70946, 5.14}, {4642, 5.14}, {6835, 4.91}, {5746, 4.91}, {5919, 4.8}]  |
++------+-----------------------------------------------------------------------+
+only showing top 5 rows
+
+KEY POINTS:
+- ALS (Alternating Least Squares) -> collaborative filtering algorithm
+- userCol, itemCol, ratingCol     -> input column names
+- coldStartStrategy="drop"        -> drops users/items not in training
+- nonnegative=True                -> no negative ratings predicted
+- randomSplit([0.8,0.2])          -> 80% train, 20% test
+- RMSE (Root Mean Square Error)   -> lower = better model
+- recommendForAllUsers(5)         -> top 5 movie recommendations per user
+============================================================

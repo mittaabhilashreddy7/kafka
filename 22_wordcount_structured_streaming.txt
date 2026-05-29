@@ -1,0 +1,42 @@
+============================================================
+  WORD COUNT USING STRUCTURED STREAMING (Spark Scala)
+============================================================
+
+-- STEP 1: Start netcat in Terminal 1 --
+nc -lk 9999
+
+-- STEP 2: Open spark-shell in Terminal 2 --
+spark-shell
+
+-- STEP 3: Paste this code in spark-shell --
+
+import org.apache.spark.sql.functions.expr
+val df = spark.readStream.format("socket").option("host","localhost").option("port",9999).load()
+val wordsDF = df.select(expr("explode(split(value,' ')) as word"))
+val countsDF = wordsDF.groupBy("word").count()
+val query = countsDF.writeStream.format("console").option("checkpointLocation","chk-point-dir").outputMode("complete").start()
+query.awaitTermination()
+
+-- STEP 4: Type words in Terminal 1 (nc window) --
+hello spark scala
+big data spark
+welcome cbit
+
+============================================================
+OUTPUT (complete mode - shows all word counts every batch):
+
+Batch: 1
++-----+-----+
+| word|count|
++-----+-----+
+|hello|    1|
+|scala|    1|
+| data|    1|
+|spark|    2|
+|  big|    1|
++-----+-----+
+============================================================
+
+NOTE: outputMode("complete") -> shows ALL words every batch
+      outputMode("update")   -> shows only CHANGED words
+      outputMode("append")   -> shows only NEW words (no groupBy)

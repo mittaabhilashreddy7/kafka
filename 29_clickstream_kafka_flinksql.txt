@@ -1,0 +1,104 @@
+============================================================
+  REAL-TIME STREAM PROCESSING - KAFKA + FLINK SQL  (BDA LAB 12)
+============================================================
+
+===== CLICKSTREAM ANALYSIS (Kafka + Flink SQL) =====
+
+FOLDER: ~/Desktop/kafka_Clickstream_data_analysis/
+FILES:  clickstream_producer.py  (Flink SQL inline)
+
+-- SETUP: Start Flink Cluster (one-time) --
+flink --version                    (check version)
+start-cluster.sh                   (start flink)
+jps                                (check: TaskManagerRunner + StandaloneSessionClusterEntrypoint)
+
+-- Terminal 1: Start Zookeeper --
+cd ~/Downloads/kafka_2.13-3.6.1
+bin/zookeeper-server-start.sh config/zookeeper.properties
+
+-- Terminal 2: Start Kafka --
+cd ~/Downloads/kafka_2.13-3.6.1
+bin/kafka-server-start.sh config/server.properties
+
+-- Terminal 3: Create Topic 'clickstream' --
+bin/kafka-topics.sh --create \
+--topic clickstream \
+--bootstrap-server 127.0.0.1:9092 \
+--partitions 1 \
+--replication-factor 1
+
+-- Terminal 4: Start Flink SQL Client --
+cd /usr/local/flink
+./bin/sql-client.sh embedded
+
+-- Flink SQL: CREATE TABLE --
+CREATE TABLE clickstream_table (
+    user_id STRING,
+    page STRING,
+    event_time BIGINT,
+    rowtime AS TO_TIMESTAMP_LTZ(event_time, 3),
+    WATERMARK FOR rowtime AS rowtime - INTERVAL '5' SECOND
+) WITH (
+    'connector' = 'kafka',
+    'topic' = 'clickstream',
+    'properties.bootstrap.servers' = '127.0.0.1:9092',
+    'properties.group.id' = 'clickstream-group',
+    'format' = 'json',
+    'scan.startup.mode' = 'latest-offset'
+);
+
+-- QUERY 1: Most Visited Pages --
+SELECT page, COUNT(*) AS visits
+FROM clickstream_table
+GROUP BY page;
+
+-- QUERY 2: Window-based Page Visits --
+SELECT
+    page,
+    TUMBLE_START(rowtime, INTERVAL '10' SECOND) AS start_time,
+    COUNT(*) AS visits
+FROM clickstream_table
+GROUP BY page, TUMBLE(rowtime, INTERVAL '10' SECOND);
+
+-- QUERY 3: User Click Count --
+SELECT user_id, COUNT(*) AS clicks
+FROM clickstream_table
+GROUP BY user_id;
+
+-- Terminal 5: Run Producer --
+python3 clickstream_producer.py
+
+------------------------------------------------------------
+-- clickstream_producer.py --
+
+from kafka import KafkaProducer
+import json, time, random
+
+producer = KafkaProducer(
+    bootstrap_servers='127.0.0.1:9092',
+    value_serializer=lambda v: json.dumps(v).encode('utf-8')
+)
+
+users = ["U1", "U2", "U3"]
+pages = ["home", "products", "cart", "payment", "search"]
+
+while True:
+    data = {
+        "user_id": random.choice(users),
+        "page": random.choice(pages),
+        "event_time": int(time.time() * 1000)
+    }
+    print(data)
+    producer.send("clickstream", value=data)
+    producer.flush()
+    time.sleep(1)
+
+------------------------------------------------------------
+QUERY 1 OUTPUT:          QUERY 3 OUTPUT:
+page      visits         user_id   clicks
+cart      1              U2        7
+products  5              U1        7
+search    10             U3        14
+payment   9
+home      2
+============================================================

@@ -1,0 +1,39 @@
+EXPERIMENT 4: TRIANGLE COUNT USING SPARK GRAPHX
+
+1. START SPARK SHELL
+--------------------
+$ spark-shell
+
+2. IMPORTS
+-----------
+scala> import org.apache.spark.graphx._
+
+3. CREATE EDGES
+----------------
+scala> val edges = sc.parallelize(Seq(
+ Edge(1L, 2L, 1),
+ Edge(2L, 3L, 1),
+ Edge(3L, 1L, 1),
+ Edge(3L, 4L, 1),
+ Edge(4L, 5L, 1),
+ Edge(5L, 3L, 1)
+))
+
+4. CREATE GRAPH
+----------------
+scala> val graph = Graph.fromEdges(edges, 1)
+
+5. RUN TRIANGLE COUNT
+----------------------
+scala> val triCounts = graph.triangleCount().vertices
+
+6. DISPLAY OUTPUT
+------------------
+scala> triCounts.collect.foreach(println)
+
+OUTPUT:
+(1,1)
+(2,1)
+(3,2)
+(4,1)
+(5,1)

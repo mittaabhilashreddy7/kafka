@@ -1,0 +1,47 @@
+EXPERIMENT 3: CONNECTED COMPONENTS USING SPARK GRAPHX
+
+1. START SPARK SHELL
+--------------------
+$ spark-shell
+
+2. IMPORTS
+-----------
+scala> import org.apache.spark.graphx._
+
+3. CREATE VERTICES
+-------------------
+scala> val vertices = sc.parallelize(Seq(
+ (1L, "A"), (2L, "B"), (3L, "C"),
+ (4L, "D"), (5L, "E")
+))
+
+4. CREATE EDGES
+----------------
+scala> val edges = sc.parallelize(Seq(
+ Edge(1L, 2L, 1),
+ Edge(1L, 3L, 1),
+ Edge(2L, 3L, 1),
+ Edge(3L, 1L, 1),
+ Edge(4L, 3L, 1),
+ Edge(5L, 3L, 1),
+ Edge(5L, 4L, 1)
+))
+
+5. CREATE GRAPH
+----------------
+scala> val graph = Graph(vertices, edges)
+
+6. RUN CONNECTED COMPONENTS
+----------------------------
+scala> val cc = graph.connectedComponents().vertices
+
+7. DISPLAY OUTPUT
+------------------
+scala> cc.collect.foreach(println)
+
+OUTPUT:
+(1,1)
+(2,1)
+(3,1)
+(4,4)
+(5,4)

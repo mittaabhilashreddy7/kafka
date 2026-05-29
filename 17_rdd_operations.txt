@@ -1,0 +1,82 @@
+SPARK RDD OPERATIONS + GRAPHX DEMO (EXAM READY)
+
+1. START SPARK SHELL
+--------------------
+$ spark-shell
+
+
+2. MAP OPERATION
+----------------
+scala> val data = sc.parallelize(List(1,2,3,4,5))
+scala> val mapResult = data.map(x => x * 2)
+scala> mapResult.collect
+
+OUTPUT:
+[2,4,6,8,10]
+
+
+3. FILTER OPERATION
+-------------------
+scala> val filterResult = data.filter(x => x % 2 == 0)
+scala> filterResult.collect
+
+OUTPUT:
+[2,4]
+
+
+4. FLATMAP OPERATION
+--------------------
+scala> val lines = sc.parallelize(List("hello world", "spark rdd"))
+scala> val flatMapResult = lines.flatMap(x => x.split(" "))
+scala> flatMapResult.collect
+
+OUTPUT:
+[hello, world, spark, rdd]
+
+
+5. GRAPHX OPERATION (PAGERANK)
+------------------------------
+
+IMPORTS:
+scala> import org.apache.spark.graphx._
+scala> import org.apache.spark.rdd.RDD
+
+CREATE VERTICES:
+scala> val vertices = sc.parallelize(Seq(
+     (1L, "A"), (2L, "B"), (3L, "C"),
+     (4L, "D"), (5L, "E")
+))
+
+CREATE EDGES:
+scala> val edges = sc.parallelize(Seq(
+     Edge(1L, 2L, 1),
+     Edge(1L, 3L, 1),
+     Edge(2L, 3L, 1),
+     Edge(3L, 1L, 1),
+     Edge(4L, 3L, 1),
+     Edge(5L, 3L, 1),
+     Edge(5L, 4L, 1)
+))
+
+CREATE GRAPH:
+scala> val graph = Graph(vertices, edges)
+
+RUN PAGERANK:
+scala> val ranks = graph.pageRank(0.0001).vertices
+
+JOIN RESULTS:
+scala> val result = vertices.join(ranks)
+
+DISPLAY OUTPUT:
+scala> result.collect.foreach(println)
+
+SAMPLE OUTPUT:
+(1,(A,1.79))
+(2,(B,0.91))
+(3,(C,1.93))
+(4,(D,0.21))
+(5,(E,0.15))
+
+--------------------
+END OF DEMO
+--------------------

@@ -1,0 +1,78 @@
+============================================================
+  LOG ANALYSIS USING SPARK (BDA LAB 8 - EXP 2)
+============================================================
+
+FOLDER: ~/Desktop/108_sushank/spark-26/log_batch_analysis/
+FILES:  log_analysis.py  server_log.py  server_log.txt
+
+-- EXECUTION (log_analysis.py) --
+cd ~/Desktop/108_sushank/spark-26/log_batch_analysis
+/usr/local/spark-3.5.1-hadoop3/bin/spark-submit \
+--master local[*] \
+--conf spark.pyspark.python=/usr/bin/python3 \
+log_analysis.py
+
+-- EXECUTION (server_log.py) - with full path --
+/usr/local/spark-3.5.1-hadoop3/bin/spark-submit \
+--master local[*] \
+server_log.py
+
+------------------------------------------------------------
+-- log_analysis.py --  (uses relative path)
+
+from pyspark import SparkContext
+
+sc = SparkContext(appName="LogAnalysisExample")
+
+# Force small partitions for small cluster
+logs = sc.textFile("server_log.txt").repartition(4)
+
+errors = logs.filter(lambda x: "ERROR" in x)
+
+error_counts = errors.map(lambda x: (x,1)).reduceByKey(lambda a,b: a+b)
+
+top_errors = error_counts.take(10)
+
+print("\nTop Errors:\n")
+
+for error,count in top_errors:
+    print(error,count)
+
+sc.stop()
+
+------------------------------------------------------------
+-- server_log.py --  (uses absolute path, prints Most Frequent)
+
+from pyspark import SparkContext
+
+sc = SparkContext(appName="LogAnalysisExample")
+
+logs = sc.textFile("file:///home/hduser/spark-26/log_batch_analysis/server_log.txt")
+errors = logs.filter(lambda x: "ERROR" in x)
+
+error_counts = errors.map(lambda x: (x,1)).reduceByKey(lambda a,b:a+b)
+
+top_errors = error_counts.take(10)
+
+print("\nMost Frequent Errors:\n")
+
+for error,count in top_errors:
+    print(error,count)
+
+sc.stop()
+
+------------------------------------------------------------
+OUTPUT (sample):
+Most Frequent Errors:
+
+[ERROR] NullPointerException in thread main   1
+[ERROR] Connection refused to database       1
+[ERROR] File not found: config.xml           1
+
+KEY POINTS:
+- filter(lambda x: "ERROR" in x)  -> keeps only ERROR lines
+- map(lambda x: (x,1))            -> makes each line a key-value pair
+- reduceByKey(lambda a,b: a+b)    -> counts duplicate error lines
+- take(10)                        -> returns top 10 errors
+- repartition(4)                  -> splits data into 4 partitions
+============================================================

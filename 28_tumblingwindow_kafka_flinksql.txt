@@ -1,0 +1,91 @@
+============================================================
+  REAL-TIME STREAM PROCESSING - KAFKA + FLINK SQL  (BDA LAB 12)
+============================================================
+
+===== FLINK STREAM (Tumbling Window on val) =====
+
+FOLDER: ~/Desktop/Flink_SQL_Kafka_Project/
+FILES:  flink_producer.py  flink_sql.sql
+
+-- SETUP: Start Flink Cluster (one-time) --
+flink --version                    (check version)
+start-cluster.sh                   (start flink)
+jps                                (check: TaskManagerRunner + StandaloneSessionClusterEntrypoint)
+
+-- Terminal 1: Start Zookeeper --
+cd ~/Downloads/kafka_2.13-3.6.1
+bin/zookeeper-server-start.sh config/zookeeper.properties
+
+-- Terminal 2: Start Kafka --
+cd ~/Downloads/kafka_2.13-3.6.1
+bin/kafka-server-start.sh config/server.properties
+
+-- Terminal 3: Create Topic 'flink_stream' --
+cd ~/Downloads/kafka_2.13-3.6.1
+bin/kafka-topics.sh --create \
+--topic flink_stream \
+--bootstrap-server 127.0.0.1:9092 \
+--partitions 1 \
+--replication-factor 1
+
+-- Terminal 4: Start Flink SQL Client --
+cd /usr/local/flink
+./bin/sql-client.sh embedded
+
+-- Flink SQL: CREATE TABLE --
+CREATE TABLE kafka_stream (
+    event_time BIGINT,
+    val INT,
+    rowtime AS TO_TIMESTAMP_LTZ(event_time, 3),
+    WATERMARK FOR rowtime AS rowtime - INTERVAL '5' SECOND
+) WITH (
+    'connector' = 'kafka',
+    'topic' = 'flink_stream',
+    'properties.bootstrap.servers' = '127.0.0.1:9092',
+    'properties.group.id' = 'flink-sql',
+    'format' = 'json',
+    'scan.startup.mode' = 'latest-offset'
+);
+
+-- Flink SQL: RUN QUERY (Tumbling Window) --
+SELECT
+    TUMBLE_START(rowtime, INTERVAL '10' SECOND) AS window_start,
+    TUMBLE_END(rowtime, INTERVAL '10' SECOND) AS window_end,
+    SUM(val) AS total_sum
+FROM kafka_stream
+GROUP BY TUMBLE(rowtime, INTERVAL '10' SECOND);
+
+-- Terminal 5: Run Producer --
+python3 flink_producer.py
+
+------------------------------------------------------------
+-- flink_producer.py --
+
+from kafka import KafkaProducer
+import json, time, random
+
+producer = KafkaProducer(
+    bootstrap_servers='127.0.0.1:9092',
+    value_serializer=lambda v: json.dumps(v).encode('utf-8')
+)
+
+while True:
+    data = {
+        "event_time": int(time.time() * 1000),
+        "val": random.randint(1, 10)
+    }
+    print(data)
+    producer.send("flink_stream", value=data)
+    producer.flush()
+    time.sleep(1)
+
+------------------------------------------------------------
+OUTPUT:
++-------------------------+-------------------------+-----------+
+|window_start             |window_end               |total_sum  |
++-------------------------+-------------------------+-----------+
+|2026-04-20 10:41:30.000  |2026-04-20 10:41:40.000  |39         |
+|2026-04-20 10:41:40.000  |2026-04-20 10:41:50.000  |47         |
+|2026-04-20 10:41:50.000  |2026-04-20 10:42:00.000  |72         |
++-------------------------+-------------------------+-----------+
+

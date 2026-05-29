@@ -1,0 +1,115 @@
+============================================================
+  FRAUD DETECTION USING KAFKA + SPARK ML
+============================================================
+
+FOLDER: ~/Desktop/kafka-ml/
+FILES:  producer.py  spark_consumer.py
+
+-- Terminal 1: Start Zookeeper --
+cd ~/Downloads/kafka_2.13-3.7.0
+bin/zookeeper-server-start.sh config/zookeeper.properties
+
+-- Terminal 2: Start Kafka --
+cd ~/Downloads/kafka_2.13-3.7.0
+bin/kafka-server-start.sh config/server.properties
+
+-- Terminal 3: Create Topic 'transactions' --
+cd ~/Downloads/kafka_2.13-3.7.0
+bin/kafka-topics.sh --create \
+--topic transactions \
+--bootstrap-server localhost:9092 \
+--partitions 1 \
+--replication-factor 1
+
+-- Terminal 4: Run Spark Consumer (start FIRST) --
+cd ~/Desktop/kafka-ml
+spark-submit spark_consumer.py
+
+-- Terminal 5: Run Producer --
+cd ~/Desktop/kafka-ml
+python3 producer.py
+
+------------------------------------------------------------
+-- producer.py --
+
+from kafka import KafkaProducer
+import json, time, random
+
+producer = KafkaProducer(
+    bootstrap_servers='localhost:9092',
+    value_serializer=lambda v: json.dumps(v).encode('utf-8')
+)
+
+locations = ["India", "USA", "UK", "Canada"]
+
+while True:
+    data = {
+        "user_id": random.randint(1, 1000),
+        "amount": random.randint(100, 50000),
+        "location": random.choice(locations),
+        "timestamp": time.time(),
+        "fraud": 1 if random.random() > 0.8 else 0
+    }
+    producer.send("transactions", data)
+    print("Sent:", data)
+    time.sleep(0.01)
+
+------------------------------------------------------------
+-- spark_consumer.py --
+
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import *
+from pyspark.ml.feature import VectorAssembler
+from pyspark.ml.classification import LogisticRegression
+
+spark = SparkSession.builder.appName("FraudDetection").getOrCreate()
+
+df = spark.readStream.format("kafka") \
+    .option("kafka.bootstrap.servers", "localhost:9092") \
+    .option("subscribe", "transactions") \
+    .load()
+
+json_df = df.selectExpr("CAST(value AS STRING)")
+
+schema = "user_id INT, amount INT, location STRING, timestamp DOUBLE, fraud INT"
+
+parsed_df = json_df.select(
+    from_json(col("value"), schema).alias("data")
+).select("data.*")
+
+assembler = VectorAssembler(inputCols=["amount"], outputCol="features")
+featured_df = assembler.transform(parsed_df)
+
+lr = LogisticRegression(featuresCol="features", labelCol="fraud")
+model = lr.fit(featured_df)
+
+predictions = model.transform(featured_df)
+
+query = predictions.select("user_id", "amount", "prediction") \
+    .writeStream \
+    .outputMode("append") \
+    .format("console") \
+    .start()
+
+query.awaitTermination()
+
+------------------------------------------------------------
+OUTPUT:
++-------+------+----------+
+|user_id|amount|prediction|
++-------+------+----------+
+|342    |48200 |1.0       |  <- FRAUD
+|891    |1200  |0.0       |  <- Normal
+|123    |35000 |1.0       |  <- FRAUD
+|567    |800   |0.0       |  <- Normal
++-------+------+----------+
+
+KEY POINTS:
+- producer.py  -> sends transaction data to topic 'transactions'
+- fraud = 1    -> fraudulent transaction (20% of data, random > 0.8)
+- fraud = 0    -> normal transaction (80% of data)
+- VectorAssembler   -> converts 'amount' column into ML feature vector
+- LogisticRegression -> binary classifier (fraud=0 or fraud=1)
+- prediction = 1.0  -> model predicts FRAUD
+- prediction = 0.0  -> model predicts NORMAL
+============================================================

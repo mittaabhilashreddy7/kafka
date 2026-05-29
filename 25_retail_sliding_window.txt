@@ -1,0 +1,81 @@
+============================================================
+  RETAIL DATA - SLIDING WINDOW (PySpark)
+============================================================
+
+CONCEPT: Record can appear in MULTIPLE overlapping windows.
+         window("eventTime", windowDuration, slideDuration)
+         e.g. 10-minute window sliding every 5 minutes -> OVERLAP
+
+-- FOLDER STRUCTURE --
+~/spark_retail_package/
+    sliding_window.py
+    retail_stream/          <-- empty folder (destination)
+    retail_30_days/         <-- source CSVs
+
+-- STEP 1: Create retail_stream folder (if not exists) --
+cd ~/spark_retail_package
+mkdir retail_stream
+
+-- STEP 2: Terminal 1 - Run Spark job FIRST --
+cd ~/spark_retail_package
+spark-submit sliding_window.py
+
+-- STEP 3: Terminal 2 - Stream CSV files --
+cd ~/spark_retail_package
+for file in retail_30_days/*.csv
+do
+  cp "$file" retail_stream/
+  sleep 2
+done
+
+-- sliding_window.py CODE --
+
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import col, to_timestamp, sum, window
+from pyspark.sql.types import *
+
+spark = SparkSession.builder.appName("SlidingWindow").getOrCreate()
+spark.sparkContext.setLogLevel("ERROR")
+
+schema = StructType([
+    StructField("InvoiceNo", StringType()),
+    StructField("StockCode", StringType()),
+    StructField("Description", StringType()),
+    StructField("Quantity", IntegerType()),
+    StructField("InvoiceDate", StringType()),
+    StructField("UnitPrice", DoubleType()),
+    StructField("CustomerID", StringType()),
+    StructField("Country", StringType())
+])
+
+df = spark.readStream.option("header", True).schema(schema).csv("retail_stream")
+
+df = df.withColumn("eventTime", to_timestamp(col("InvoiceDate")))
+df = df.withColumn("TotalPrice", col("Quantity") * col("UnitPrice"))
+
+result = df.withWatermark("eventTime", "1 day") \
+    .groupBy(window(col("eventTime"), "10 minutes", "5 minutes"), col("Country")) \
+    .agg(sum("TotalPrice").alias("Revenue"))
+
+query = result.writeStream.outputMode("append").format("console").start()
+query.awaitTermination()
+
+============================================================
+KEY POINTS:
+- window("eventTime", "10 minutes", "5 minutes")
+    -> window size = 10 min, slides every 5 min -> OVERLAPPING
+- withWatermark("eventTime","1 day") -> handles late data
+- outputMode("append")              -> emits window after it closes
+
+DIFFERENCE vs TUMBLING:
+  Tumbling -> window("eventTime", "1 day")              [NO overlap]
+  Sliding  -> window("eventTime", "10 minutes","5 minutes") [OVERLAP]
+
+OUTPUT (same record appears in 2 windows due to overlap):
++------------------------------------------+-----------+---------+
+|window                                    |Country    |Revenue  |
++------------------------------------------+-----------+---------+
+|{2010-12-01 08:00:00, 2010-12-01 08:10:00}|France     |500.00   |
+|{2010-12-01 08:05:00, 2010-12-01 08:15:00}|France     |500.00   |
++------------------------------------------+-----------+---------+
+============================================================

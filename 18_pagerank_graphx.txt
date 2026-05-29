@@ -1,0 +1,52 @@
+EXPERIMENT 2: PAGERANK USING SPARK GRAPHX
+
+1. START SPARK SHELL
+--------------------
+$ spark-shell
+
+2. IMPORTS
+-----------
+scala> import org.apache.spark.graphx._
+scala> import org.apache.spark.rdd.RDD
+
+3. CREATE VERTICES
+-------------------
+scala> val vertices = sc.parallelize(Seq(
+ (1L, "A"), (2L, "B"), (3L, "C"),
+ (4L, "D"), (5L, "E")
+))
+
+4. CREATE EDGES
+----------------
+scala> val edges = sc.parallelize(Seq(
+ Edge(1L, 2L, 1),
+ Edge(1L, 3L, 1),
+ Edge(2L, 3L, 1),
+ Edge(3L, 1L, 1),
+ Edge(4L, 3L, 1),
+ Edge(5L, 3L, 1),
+ Edge(5L, 4L, 1)
+))
+
+5. CREATE GRAPH
+----------------
+scala> val graph = Graph(vertices, edges)
+
+6. RUN PAGERANK
+----------------
+scala> val ranks = graph.pageRank(0.0001).vertices
+
+7. JOIN RESULTS
+----------------
+scala> val result = vertices.join(ranks)
+
+8. DISPLAY OUTPUT
+------------------
+scala> result.collect.foreach(println)
+
+OUTPUT:
+(1,(A,1.79))
+(2,(B,0.91))
+(3,(C,1.93))
+(4,(D,0.21))
+(5,(E,0.15))

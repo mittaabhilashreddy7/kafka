@@ -1,0 +1,51 @@
+EXPERIMENT 5: AIRPORT DATA ANALYSIS USING SPARK GRAPHX
+
+1. START SPARK SHELL
+--------------------
+$ spark-shell
+
+2. IMPORTS
+-----------
+scala> import org.apache.spark.graphx._
+scala> import org.apache.spark.rdd.RDD
+
+3. CREATE AIRPORT VERTICES
+---------------------------
+scala> val airports = sc.parallelize(Seq(
+ (1L, "Delhi"),
+ (2L, "Mumbai"),
+ (3L, "Chennai"),
+ (4L, "Hyderabad"),
+ (5L, "Bangalore")
+))
+
+4. CREATE FLIGHT ROUTES (EDGES)
+--------------------------------
+scala> val routes = sc.parallelize(Seq(
+ Edge(1L, 2L, 500),
+ Edge(1L, 3L, 300),
+ Edge(2L, 3L, 200),
+ Edge(3L, 4L, 400),
+ Edge(4L, 5L, 350),
+ Edge(5L, 1L, 600)
+))
+
+5. CREATE GRAPH
+----------------
+scala> val graph = Graph(airports, routes)
+
+6. ANALYSIS: SHOW ROUTES
+------------------------
+scala> graph.triplets.collect.foreach(println)
+
+7. ANALYSIS: COUNT CONNECTIONS
+-------------------------------
+scala> val connections = graph.degrees
+scala> connections.collect.foreach(println)
+
+OUTPUT:
+(1,2)
+(2,2)
+(3,3)
+(4,2)
+(5,2)

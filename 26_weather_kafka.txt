@@ -1,0 +1,88 @@
+============================================================
+  WEATHER DATA USING KAFKA  (BDA LAB 11 - EXP 1 & EXP 2)
+============================================================
+
+===== EXP 1: SIMPLE WEATHER (Random Temp, No API) =====
+
+FOLDER: ~/Desktop/kafka_exp1/
+FILES:  weather_producer.py  weather_consumer.py
+
+-- Terminal 1: Start Zookeeper --
+cd ~/Downloads/kafka_2.13-3.7.0
+bin/zookeeper-server-start.sh config/zookeeper.properties
+
+-- Terminal 2: Start Kafka --
+cd ~/Downloads/kafka_2.13-3.7.0
+bin/kafka-server-start.sh config/server.properties
+
+-- Terminal 3: Run Producer --
+cd ~/Desktop/kafka_exp1
+python3 weather_producer.py
+
+-- Terminal 4: Run Consumer --
+cd ~/Desktop/kafka_exp1
+python3 weather_consumer.py
+
+------------------------------------------------------------
+-- weather_producer.py --
+
+from kafka import KafkaProducer
+import json
+import random
+import time
+
+producer = KafkaProducer(
+    bootstrap_servers='localhost:9092',
+    value_serializer=lambda v: json.dumps(v).encode('utf-8')
+)
+
+cities = ['New York', 'London', 'Mumbai', 'Tokyo', 'Sydney']
+
+def generate_temperature():
+    return random.randint(20, 45)
+
+while True:
+    for city in cities:
+        data = {
+            'city': city,
+            'temperature': generate_temperature()
+        }
+        print(f"Sending: {data}")
+        producer.send('weather_updates', value=data)
+    time.sleep(5)
+
+------------------------------------------------------------
+-- weather_consumer.py --
+
+from kafka import KafkaConsumer
+import json
+
+consumer = KafkaConsumer(
+    'weather_updates',
+    bootstrap_servers='localhost:9092',
+    auto_offset_reset='earliest',
+    enable_auto_commit=True,
+    group_id='weather-group',
+    value_deserializer=lambda m: json.loads(m.decode('utf-8'))
+)
+
+print("Listening for weather updates...")
+
+for message in consumer:
+    data = message.value
+    city = data['city']
+    temp = data['temperature']
+    if temp >= 40:
+        print(f"🔥 ALERT: {city} temperature is {temp}°C")
+    else:
+        print(f"{city}: ok")
+
+------------------------------------------------------------
+OUTPUT:
+Listening for weather updates...
+🔥 ALERT: New York temperature is 45°C
+London: ok
+Mumbai: ok
+Tokyo: ok
+Sydney: ok
+🔥 ALERT: Mumbai temperature is 41°C

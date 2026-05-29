@@ -1,0 +1,81 @@
+============================================================
+  NEWS CLUSTERING USING SPARK K-MEANS (BDA LAB 8 - EXP 5)
+============================================================
+
+FOLDER: ~/Desktop/108_sushank/spark-26/news_clustering/
+FILES:  news_clustering.py  news.csv
+
+-- EXECUTION --
+cd ~/Desktop/108_sushank/spark-26/news_clustering
+/usr/local/spark-3.5.1-hadoop3/bin/spark-submit \
+--master local[*] \
+--conf spark.pyspark.python=/usr/bin/python3 \
+news_clustering.py
+
+-- Spark Web UI --
+http://localhost:4040
+
+------------------------------------------------------------
+-- news_clustering.py --
+
+from pyspark.sql import SparkSession
+from pyspark.ml.feature import Tokenizer, StopWordsRemover, HashingTF, IDF
+from pyspark.ml.clustering import KMeans
+from pyspark.ml import Pipeline
+import time
+
+spark = SparkSession.builder \
+    .appName("NewsClustering") \
+    .getOrCreate()
+
+data = spark.read.csv("news.csv", header=True, inferSchema=True)
+
+tokenizer = Tokenizer(inputCol="text", outputCol="words")
+
+remover = StopWordsRemover(inputCol="words", outputCol="filtered")
+
+hashingTF = HashingTF(inputCol="filtered", outputCol="rawFeatures", numFeatures=100)
+
+idf = IDF(inputCol="rawFeatures", outputCol="features")
+
+kmeans = KMeans(k=3, seed=1)
+
+pipeline = Pipeline(stages=[tokenizer, remover, hashingTF, idf, kmeans])
+
+model = pipeline.fit(data)
+
+predictions = model.transform(data)
+
+predictions.select("text","prediction").show(truncate=False)
+
+print("Keeping Spark UI active for 3 minutes to inspect DAG...")
+time.sleep(180)
+
+spark.stop()
+
+------------------------------------------------------------
+OUTPUT:
++------------------------------------------+----------+
+|text                                      |prediction|
++------------------------------------------+----------+
+|India wins cricket world cup              |2         |
+|New AI technology released by Google      |0         |
+|Stock markets rise after budget           |1         |
+|Football world championship begins        |1         |
+|New smartphone launched by Apple          |0         |
+|Government announces new economic policy  |0         |
+|Basketball finals attract huge audience   |0         |
+|Scientists discover new quantum processor |0         |
+|Startup funding increases in India        |2         |
+|Olympics preparation begins               |0         |
++------------------------------------------+----------+
+
+KEY POINTS:
+- Tokenizer       -> splits text into words
+- StopWordsRemover -> removes common words (the, is, a, etc.)
+- HashingTF       -> converts words to feature vector using hashing
+- IDF             -> weights rare words higher (TF-IDF)
+- KMeans(k=3)     -> clusters news into 3 groups (sports, tech, economy)
+- Pipeline        -> chains: tokenize -> remove stopwords -> TF -> IDF -> cluster
+- prediction=0,1,2 -> cluster number assigned to each news article
+============================================================

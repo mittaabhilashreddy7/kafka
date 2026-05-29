@@ -1,0 +1,79 @@
+============================================================
+  FRAUD DETECTION USING SPARK ML (BDA LAB 8 - EXP 3)
+============================================================
+
+FOLDER: ~/Desktop/108_sushank/spark-26/fraud-detect/
+FILES:  fraud_detection.py  transactions.csv
+
+-- EXECUTION --
+cd ~/Desktop/108_sushank/spark-26/fraud-detect
+/usr/local/spark-3.5.1-hadoop3/bin/spark-submit \
+--master local[*] \
+--conf spark.pyspark.python=/usr/bin/python3 \
+fraud_detection.py
+
+-- Spark Web UI --
+http://localhost:4040/stages/
+
+------------------------------------------------------------
+-- fraud_detection.py --
+
+from pyspark.sql import SparkSession
+import time
+from pyspark.ml.feature import StringIndexer, VectorAssembler
+from pyspark.ml.classification import RandomForestClassifier
+from pyspark.ml import Pipeline
+
+spark = SparkSession.builder \
+    .appName("FraudDetection") \
+    .getOrCreate()
+
+data = spark.read.csv("transactions.csv", header=True, inferSchema=True)
+
+location_index = StringIndexer(inputCol="location", outputCol="locationIndex")
+merchant_index = StringIndexer(inputCol="merchant", outputCol="merchantIndex")
+device_index = StringIndexer(inputCol="device", outputCol="deviceIndex")
+
+assembler = VectorAssembler(
+    inputCols=["amount","locationIndex","merchantIndex","deviceIndex"],
+    outputCol="features"
+)
+
+rf = RandomForestClassifier(labelCol="fraud", featuresCol="features")
+
+pipeline = Pipeline(stages=[location_index, merchant_index, device_index, assembler, rf])
+
+model = pipeline.fit(data)
+
+predictions = model.transform(data)
+
+predictions.select("amount","location","fraud","prediction").show()
+time.sleep(180)
+
+spark.stop()
+
+------------------------------------------------------------
+OUTPUT:
++------+--------+-----+----------+
+|amount|location|fraud|prediction|
++------+--------+-----+----------+
+|   120|   India|    0|       0.0|
+|  5000|     USA|    0|       0.0|
+|    50|   India|    0|       0.0|
+| 20000| Nigeria|    1|       1.0|
+| 15000| Nigeria|    1|       1.0|
+|    80|   India|    0|       0.0|
+| 30000|  Russia|    1|       1.0|
+|    60|   India|    0|       0.0|
+| 25000|  Russia|    1|       1.0|
+|    90|   India|    0|       0.0|
++------+--------+-----+----------+
+
+KEY POINTS:
+- StringIndexer    -> converts text columns (location, merchant, device) to numbers
+- VectorAssembler  -> combines all feature columns into single 'features' vector
+- RandomForestClassifier -> ensemble ML model for binary classification
+- Pipeline         -> chains all steps (index -> assemble -> classify)
+- fraud=1, prediction=1.0 -> correctly detected fraud
+- fraud=0, prediction=0.0 -> correctly detected normal
+============================================================
